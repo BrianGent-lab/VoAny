@@ -82,8 +82,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           validate-wrappers: false
-
-     - name: Generate temporary keystore
+      - name: Generate temporary keystore
            
         run: |
           keytool -genkeypair -v -keystore /tmp/temp.jks -keyalg RSA -keysize 2048 -validity 3650 -alias temp -storepass 123456 -keypass 123456 -dname "CN=Build,O=Dev,C=TW"

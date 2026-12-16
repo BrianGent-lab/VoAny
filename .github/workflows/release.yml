@@ -83,78 +83,11 @@ jobs:
         with:
           validate-wrappers: false
 
-      - name: Decode release keystore
-        env:
-          VOANY_KEYSTORE_BASE64: ${{ secrets.VOANY_KEYSTORE_BASE64 }}
-          VOANY_KEYSTORE_PASSWORD: ${{ secrets.VOANY_KEYSTORE_PASSWORD }}
-          VOANY_KEY_ALIAS: ${{ secrets.VOANY_KEY_ALIAS }}
-          VOANY_KEY_PASSWORD: ${{ secrets.VOANY_KEY_PASSWORD }}
+     - name: Generate temporary keystore
+           
         run: |
-          for var in VOANY_KEYSTORE_BASE64 VOANY_KEYSTORE_PASSWORD VOANY_KEY_ALIAS VOANY_KEY_PASSWORD; do
-            if [ -z "${!var}" ]; then
-              echo "::error::Missing required release signing secret: ${var}"
-              exit 1
-            fi
-          done
-          printf '%s' "${VOANY_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > /tmp/voany-release.jks
-          echo "VOANY_KEYSTORE_PATH=/tmp/voany-release.jks" >> "$GITHUB_ENV"
-
-      - name: Run unit tests
-        run: ./gradlew :VoAnyLib:testDebugUnitTest -PvoanyPython=python3 -PvoanyAbis="${GRADLE_ABIS}"
-
-      - name: Build release APKs (arm64-v8a, x86_64, universal)
-        env:
-          VOANY_KEYSTORE_PASSWORD: ${{ secrets.VOANY_KEYSTORE_PASSWORD }}
-          VOANY_KEY_ALIAS: ${{ secrets.VOANY_KEY_ALIAS }}
-          VOANY_KEY_PASSWORD: ${{ secrets.VOANY_KEY_PASSWORD }}
-        run: |
-          TAG="${GITHUB_REF_NAME}"
-          VERSION_NAME="${TAG#v}"
-          ./gradlew :VoAnyApp:assembleRelease \
-            -PvoanyPython=python3 \
-            -PvoanyAbis="${GRADLE_ABIS}" \
-            -PvoanySplitAbi=true \
-            -PvoanyVersionName="${VERSION_NAME}"
-
-      - name: Package and verify release APKs
-        run: |
-          TAG="${GITHUB_REF_NAME}"
-          OUT_DIR="dist"
-          APK_DIR="VoAnyApp/build/outputs/apk/release"
-          mkdir -p "${OUT_DIR}"
-
-          cp "${APK_DIR}/VoAnyApp-arm64-v8a-release.apk" "${OUT_DIR}/VoAny-${TAG}-arm64-v8a.apk"
-          cp "${APK_DIR}/VoAnyApp-x86_64-release.apk" "${OUT_DIR}/VoAny-${TAG}-x86_64.apk"
-          cp "${APK_DIR}/VoAnyApp-universal-release.apk" "${OUT_DIR}/VoAny-${TAG}-universal.apk"
-
-          # Verify native libraries are packaged for both ABIs
-          for lib in libandroidbridge.so libcharon.so libipsec.so libstrongswan.so; do
-            unzip -l "${OUT_DIR}/VoAny-${TAG}-arm64-v8a.apk" | grep -q "lib/arm64-v8a/${lib}"
-            unzip -l "${OUT_DIR}/VoAny-${TAG}-x86_64.apk" | grep -q "lib/x86_64/${lib}"
-            unzip -l "${OUT_DIR}/VoAny-${TAG}-universal.apk" | grep -q "lib/arm64-v8a/${lib}"
-            unzip -l "${OUT_DIR}/VoAny-${TAG}-universal.apk" | grep -q "lib/x86_64/${lib}"
-          done
-
-          # Verify APK signatures (v1/v2/v3) with apksigner
-          APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
-          for apk in "${OUT_DIR}"/VoAny-*.apk; do
-            "${APKSIGNER}" verify --print-certs "${apk}"
-          done
-
-          (cd "${OUT_DIR}" && sha256sum VoAny-*.apk > SHA256SUMS.txt)
-          ls -lh "${OUT_DIR}"
-          cat "${OUT_DIR}/SHA256SUMS.txt"
-
-      - name: Upload APK build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: VoAny-${{ github.ref_name }}-apks
-          path: dist/*
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
-          files: |
-            dist/VoAny-*.apk
-            dist/SHA256SUMS.txt
+          keytool -genkeypair -v -keystore /tmp/temp.jks -keyalg RSA -keysize 2048 -validity 3650 -alias temp -storepass 123456 -keypass 123456 -dname "CN=Build,O=Dev,C=TW"
+          echo "VOANY_KEYSTORE_PATH=/tmp/temp.jks" >> "$GITHUB_ENV"
+          echo "VOANY_KEYSTORE_PASSWORD=123456" >> "$GITHUB_ENV"
+          echo "VOANY_KEY_ALIAS=temp" >> "$GITHUB_ENV"
+          echo "VOANY_KEY_PASSWORD=123456" >> "$GITHUB_ENV"

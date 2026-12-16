@@ -1,6 +1,6 @@
 name: Build Release APKs
 
-on: workflow_dispatch
+on: 
   push:
     tags:
       - '*'
